@@ -1,0 +1,14 @@
+{
+  "app.banner": "fmpm %s — FlmpLinux Transactional Package Manager (FMPM v2)",
+  "err.root_required": "this operation requires root privileges (run with sudo or specify --root)",
+  "tx.summary_header": "The following transaction changes will be applied:",
+  "tx.confirm": "Proceed with transaction? [Y/n] ",
+  "tx.aborted": "Operation cancelled.",
+  "tx.done": "Transaction completed successfully.",
+  "tx.offline_staged": "Critical runtime update detected (impact=%s). Staged offline plan at %s; reboot into @sre to apply safely.",
+  "tx.reboot_required": "Notice: System components were updated. A reboot is recommended.",
+  "tx.session_restart": "Notice: Desktop/graphics components were updated. Please log out or reboot.",
+  "tx.config_fmnew": "Config preserved: kept %s, wrote new config to %s",
+  "mirror.testing": "Benchmarking %d mirrors concurrently...",
+  "mirror.updated": "Mirror group %s reordered by latency and saved."
+}

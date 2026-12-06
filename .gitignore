@@ -1,0 +1,6 @@
+/build/
+/fmpm
+*.db
+*.db-wal
+*.db-shm
+*.test

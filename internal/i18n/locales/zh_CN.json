@@ -1,0 +1,14 @@
+{
+  "app.banner": "fmpm %s — FlmpLinux 原子事务包管理器 (FMPM v2)",
+  "err.root_required": "此操作需要 root 权限（请使用 sudo 运行，或通过 --root 指定目标目录）",
+  "tx.summary_header": "即将执行以下事务变更：",
+  "tx.confirm": "是否继续执行？[Y/n] ",
+  "tx.aborted": "已取消操作。",
+  "tx.done": "事务执行完成。",
+  "tx.offline_staged": "检测到核心运行时变更（impact=%s），已将更新预备至 %s；重启进入 @sre 恢复环境后将自动安全应用。",
+  "tx.reboot_required": "提示：本次更新包含底层系统组件，建议重启系统使变更完全生效。",
+  "tx.session_restart": "提示：本次更新包含桌面/图形组件，建议注销重登或重启。",
+  "tx.config_fmnew": "配置保护：保留你的 %s，新版本配置已写入 %s",
+  "mirror.testing": "正在并发测速 %d 个镜像源...",
+  "mirror.updated": "已按延迟重排并保存镜像组 %s。"
+}
