@@ -1,0 +1,11 @@
+name = "fontconfig"
+order = 60
+match_paths = ["/usr/share/fonts/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = false
+timeout_sec = 120
+exec = '''
+if command -v fc-cache >/dev/null 2>&1; then
+  fc-cache -s
+fi
+'''

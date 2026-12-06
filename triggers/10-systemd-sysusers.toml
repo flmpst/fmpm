@@ -1,0 +1,11 @@
+name = "systemd-sysusers"
+order = 10
+match_paths = ["/usr/lib/sysusers.d/*", "/etc/sysusers.d/*"]
+events = ["install", "upgrade"]
+root_aware = true
+timeout_sec = 60
+exec = '''
+if command -v systemd-sysusers >/dev/null 2>&1; then
+  systemd-sysusers --root="$FMPM_ROOT"
+fi
+'''

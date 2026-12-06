@@ -1,0 +1,11 @@
+name = "desktop-database"
+order = 65
+match_paths = ["/usr/share/applications/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = false
+timeout_sec = 60
+exec = '''
+if command -v update-desktop-database >/dev/null 2>&1; then
+  update-desktop-database -q /usr/share/applications
+fi
+'''

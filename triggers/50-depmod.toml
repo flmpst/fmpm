@@ -1,0 +1,15 @@
+name = "depmod"
+order = 50
+match_paths = ["/usr/lib/modules/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = true
+timeout_sec = 120
+exec = '''
+if command -v depmod >/dev/null 2>&1 && [ -d "$FMPM_ROOT/usr/lib/modules" ]; then
+  for kdir in "$FMPM_ROOT"/usr/lib/modules/*; do
+    [ -d "$kdir" ] || continue
+    kver="$(basename "$kdir")"
+    depmod -b "$FMPM_ROOT" "$kver"
+  done
+fi
+'''

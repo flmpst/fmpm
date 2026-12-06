@@ -1,0 +1,11 @@
+name = "systemd-tmpfiles"
+order = 20
+match_paths = ["/usr/lib/tmpfiles.d/*", "/etc/tmpfiles.d/*"]
+events = ["install", "upgrade"]
+root_aware = true
+timeout_sec = 60
+exec = '''
+if command -v systemd-tmpfiles >/dev/null 2>&1; then
+  systemd-tmpfiles --root="$FMPM_ROOT" --create
+fi
+'''

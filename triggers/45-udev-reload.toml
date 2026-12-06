@@ -1,0 +1,11 @@
+name = "udev-reload"
+order = 45
+match_paths = ["/usr/lib/udev/rules.d/*", "/etc/udev/rules.d/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = false
+timeout_sec = 30
+exec = '''
+if [ -d /run/udev ] && command -v udevadm >/dev/null 2>&1; then
+  udevadm control --reload
+fi
+'''

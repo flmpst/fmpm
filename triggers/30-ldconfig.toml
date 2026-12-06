@@ -1,0 +1,11 @@
+name = "ldconfig"
+order = 30
+match_paths = ["/usr/lib/*.so*", "/usr/lib32/*.so*", "/etc/ld.so.conf", "/etc/ld.so.conf.d/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = true
+timeout_sec = 60
+exec = '''
+if command -v ldconfig >/dev/null 2>&1; then
+  ldconfig -r "$FMPM_ROOT"
+fi
+'''

@@ -1,0 +1,13 @@
+name = "ca-certificates"
+order = 55
+match_paths = ["/etc/ssl/local/*", "/usr/share/pki/trust/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = false
+timeout_sec = 60
+exec = '''
+if command -v make-ca >/dev/null 2>&1; then
+  make-ca -r
+elif command -v update-ca-trust >/dev/null 2>&1; then
+  update-ca-trust
+fi
+'''

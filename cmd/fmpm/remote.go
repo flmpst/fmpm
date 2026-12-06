@@ -35,6 +35,24 @@ func cmdInstall(rootDir string, args []string) int {
 		return 1
 	}
 
+	// If all arguments are fur/<pkg> targets, build non-root via pkgbuilder and install atomically
+	allFUR := true
+	for _, a := range fs.Args() {
+		if !strings.HasPrefix(a, "fur/") {
+			allFUR = false
+			break
+		}
+	}
+	if allFUR {
+		return installFURTargets(*rootFlag, fs.Args(), tx.InstallOptions{
+			Overwrite:    *overwrite,
+			DBOnly:       *dbOnly,
+			Manual:       true,
+			ForceOnline:  *forceOnline,
+			ForceOffline: *forceOffline,
+		})
+	}
+
 	// If all arguments are local .flp files, route directly to local transactional install
 	allLocal := true
 	for _, a := range fs.Args() {

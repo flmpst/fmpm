@@ -1,0 +1,13 @@
+name = "icon-cache"
+order = 80
+match_paths = ["/usr/share/icons/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = false
+timeout_sec = 120
+exec = '''
+if command -v gtk-update-icon-cache >/dev/null 2>&1; then
+  for theme in /usr/share/icons/*; do
+    [ -f "$theme/index.theme" ] && gtk-update-icon-cache -q -t -f "$theme"
+  done
+fi
+'''
