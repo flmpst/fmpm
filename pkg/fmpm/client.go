@@ -11,7 +11,9 @@ import (
 	"codeberg.org/flmp/fmpm/internal/config"
 	"codeberg.org/flmp/fmpm/internal/db"
 	"codeberg.org/flmp/fmpm/internal/repo"
+	"codeberg.org/flmp/fmpm/internal/solverbridge"
 	"codeberg.org/flmp/fmpm/internal/tx"
+	"codeberg.org/flmp/libsolver"
 	"github.com/BurntSushi/toml"
 )
 
@@ -255,4 +257,24 @@ func (c *Client) HasInterruptedJournal() bool {
 func (c *Client) NeedsReboot() bool {
 	_, err := os.Stat(filepath.Join(c.Cfg.RootDir, "run", "fmpm", "reboot-required"))
 	return err == nil
+}
+
+// InstalledPackage is the public read-only view of an installed package in fmpm.db.
+type InstalledPackage = db.InstalledPackage
+
+// ListInstalled returns all currently installed packages across all architectures.
+func (c *Client) ListInstalled() ([]InstalledPackage, error) {
+	return c.DB.ListPackages()
+}
+
+// PlanAction runs the libsolver CDCL SAT solver for a single action ("INSTALL", "UPGRADE", "REMOVE")
+// and returns the full transitive transaction plan without mutating disk or database state.
+func (c *Client) PlanAction(action, target string) (*libsolver.OutputData, error) {
+	bridge := solverbridge.New(c.Cfg, c.DB)
+	targets := []libsolver.Target{{Name: target, Action: strings.ToUpper(action)}}
+	out, _, err := bridge.Resolve(targets, false, false)
+	if err != nil {
+		return nil, err
+	}
+	return &out, nil
 }
