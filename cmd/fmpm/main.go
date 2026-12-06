@@ -43,8 +43,20 @@ func main() {
 	rest := args[1:]
 
 	switch cmd {
-	case "install-local", "in":
+	case "install", "in":
+		os.Exit(cmdInstall(rootDir, rest))
+	case "install-local":
 		os.Exit(cmdInstallLocal(rootDir, rest))
+	case "upgrade", "up":
+		os.Exit(cmdUpgrade(rootDir, rest))
+	case "remove", "rm":
+		os.Exit(cmdRemove(rootDir, rest))
+	case "autoremove":
+		os.Exit(cmdAutoremove(rootDir, rest))
+	case "search", "se":
+		os.Exit(cmdSearch(rootDir, rest))
+	case "info", "if":
+		os.Exit(cmdInfo(rootDir, rest))
 	case "list", "ls":
 		os.Exit(cmdList(rootDir))
 	case "owns":
@@ -85,7 +97,13 @@ Usage:
   fmpm [--root <dir>] <command> [options] [args]
 
 Commands:
-  install-local, in   Install or upgrade local .flp v2 package(s)
+  install, in         Resolve, download & install packages (or local .flp files)
+  upgrade, up         Upgrade installed packages from synced repositories
+  remove, rm          Remove packages and dependent cascade safely
+  autoremove          Remove orphaned dependency packages
+  search, se          Search synced repositories
+  info, if            Show package details from synced repositories
+  install-local       Install local .flp v2 package(s) directly
   list, ls            List installed packages
   owns <path>         Query which package(s) own a file
   hold / unhold       Pin or unpin a package version (aliases: pin / unpin)
