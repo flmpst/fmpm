@@ -1,0 +1,9 @@
+prefix=/usr
+libdir=${prefix}/lib
+includedir=${prefix}/include
+
+Name: libfmpm
+Description: FMPM v2 Package Manager C ABI for Qt/PackageKit/sysmanager
+Version: 2.0.0
+Libs: -L${libdir} -lfmpm
+Cflags: -I${includedir}
