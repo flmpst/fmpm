@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/flmp/fmpm/internal/triggers"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/triggers"
+	"github.com/flmpst/libsolver"
 )
 
 type RemoveTarget struct {

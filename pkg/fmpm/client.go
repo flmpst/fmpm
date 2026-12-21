@@ -8,12 +8,12 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/repo"
-	"codeberg.org/flmp/fmpm/internal/solverbridge"
-	"codeberg.org/flmp/fmpm/internal/tx"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/repo"
+	"github.com/flmpst/fmpm/internal/solverbridge"
+	"github.com/flmpst/fmpm/internal/tx"
+	"github.com/flmpst/libsolver"
 	"github.com/BurntSushi/toml"
 )
 

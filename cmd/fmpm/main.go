@@ -7,13 +7,13 @@ import (
 	"strings"
 	"time"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/i18n"
-	"codeberg.org/flmp/fmpm/internal/repo"
-	"codeberg.org/flmp/fmpm/internal/triggers"
-	"codeberg.org/flmp/fmpm/internal/tx"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/i18n"
+	"github.com/flmpst/fmpm/internal/repo"
+	"github.com/flmpst/fmpm/internal/triggers"
+	"github.com/flmpst/fmpm/internal/tx"
+	"github.com/flmpst/libsolver"
 )
 
 const version = "2.0.0"

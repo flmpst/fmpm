@@ -13,12 +13,12 @@ import (
 	"syscall"
 	"time"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/flp"
-	"codeberg.org/flmp/fmpm/internal/i18n"
-	"codeberg.org/flmp/fmpm/internal/triggers"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/flp"
+	"github.com/flmpst/fmpm/internal/i18n"
+	"github.com/flmpst/fmpm/internal/triggers"
+	"github.com/flmpst/libsolver"
 )
 
 type InstallOptions struct {

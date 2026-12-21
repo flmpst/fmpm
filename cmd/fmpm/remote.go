@@ -8,13 +8,13 @@ import (
 	"path/filepath"
 	"strings"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/downloader"
-	"codeberg.org/flmp/fmpm/internal/i18n"
-	"codeberg.org/flmp/fmpm/internal/solverbridge"
-	"codeberg.org/flmp/fmpm/internal/tx"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/downloader"
+	"github.com/flmpst/fmpm/internal/i18n"
+	"github.com/flmpst/fmpm/internal/solverbridge"
+	"github.com/flmpst/fmpm/internal/tx"
+	"github.com/flmpst/libsolver"
 )
 
 func cmdInstall(rootDir string, args []string) int {

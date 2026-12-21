@@ -12,9 +12,9 @@ import (
 	"testing"
 	"time"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/flp"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/flp"
 	"github.com/klauspost/compress/zstd"
 )
 

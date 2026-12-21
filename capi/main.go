@@ -15,8 +15,8 @@ import (
 	"sync"
 	"unsafe"
 
-	"codeberg.org/flmp/fmpm/internal/tx"
-	"codeberg.org/flmp/fmpm/pkg/fmpm"
+	"github.com/flmpst/fmpm/internal/tx"
+	"github.com/flmpst/fmpm/pkg/fmpm"
 )
 
 func main() {}

@@ -4,10 +4,10 @@ import (
 	"encoding/json"
 	"testing"
 
-	"codeberg.org/flmp/fmpm/internal/config"
-	"codeberg.org/flmp/fmpm/internal/db"
-	"codeberg.org/flmp/fmpm/internal/flp"
-	"codeberg.org/flmp/libsolver"
+	"github.com/flmpst/fmpm/internal/config"
+	"github.com/flmpst/fmpm/internal/db"
+	"github.com/flmpst/fmpm/internal/flp"
+	"github.com/flmpst/libsolver"
 )
 
 func seedRepoPkg(t *testing.T, database *db.DB, repo string, prio int, meta flp.Meta) {

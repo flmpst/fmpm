@@ -10,7 +10,7 @@ import (
 	"strings"
 	"syscall"
 
-	"codeberg.org/flmp/fmpm/internal/tx"
+	"github.com/flmpst/fmpm/internal/tx"
 )
 
 const defaultFURBaseURL = "https://codeberg.org/flmp-fur"
