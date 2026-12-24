@@ -437,6 +437,7 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 
 	var entries []JournalEntry
 	var notes []string
+	stagedByFinal := make(map[string]string)
 	tr := tar.NewReader(dec)
 
 	// Build manifest lookup for SHA256 on backup files
@@ -514,6 +515,9 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 			}
 		case tar.TypeLink:
 			linkTarget := filepath.Join(e.Cfg.RootDir, filepath.Clean(hdr.Linkname))
+			if staged, ok := stagedByFinal[linkTarget]; ok {
+				linkTarget = staged
+			}
 			_ = os.Remove(stagedPath)
 			if err := os.Link(linkTarget, stagedPath); err != nil {
 				return nil, nil, err
@@ -522,6 +526,7 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 			continue
 		}
 
+		stagedByFinal[finalPath] = stagedPath
 		entries = append(entries, JournalEntry{
 			FinalPath:  finalPath,
 			StagedPath: stagedPath,
