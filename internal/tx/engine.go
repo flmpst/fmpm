@@ -2,7 +2,9 @@ package tx
 
 import (
 	"archive/tar"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -35,6 +37,7 @@ type JournalEntry struct {
 	StagedPath string `json:"staged_path,omitempty"`
 	BackupPath string `json:"backup_path,omitempty"`
 	RemoveOnly bool   `json:"remove_only,omitempty"`
+	Applied    bool   `json:"applied,omitempty"`
 }
 
 type Journal struct {
@@ -45,9 +48,10 @@ type Journal struct {
 }
 
 type OfflinePlan struct {
-	CreatedAt int64        `json:"created_at"`
-	MaxImpact string       `json:"max_impact"`
-	Packages  []OfflinePkg `json:"packages"`
+	CreatedAt int64          `json:"created_at"`
+	MaxImpact string         `json:"max_impact"`
+	Options   InstallOptions `json:"options,omitempty"`
+	Packages  []OfflinePkg   `json:"packages"`
 }
 
 type OfflinePkg struct {
@@ -89,7 +93,7 @@ func (e *Engine) InstallLocalArchives(paths []string, opts InstallOptions) (maxI
 
 	// Route critical_runtime desktop updates to @sre offline plan if policy requires
 	if !opts.DBOnly && e.Cfg.ShouldUseOffline(maxImpact, opts.ForceOffline, opts.ForceOnline) {
-		if err := e.stageOfflinePlan(paths, infos, maxImpact); err != nil {
+		if err := e.stageOfflinePlan(paths, infos, maxImpact, opts); err != nil {
 			return maxImpact, nil, err
 		}
 		return maxImpact, []string{i18n.T("tx.offline_staged", maxImpact, e.Cfg.OfflinePlanPath())}, nil
@@ -162,11 +166,18 @@ func (e *Engine) InstallLocalArchives(paths []string, opts InstallOptions) (maxI
 			newFileSet[mf.Path] = true
 			touchedPaths = append(touchedPaths, mf.Path)
 		}
-		for oldPath := range oldFilesMap {
+		for oldPath, oldRec := range oldFilesMap {
 			if !newFileSet[oldPath] {
 				// Only schedule removal if no other package still owns this shared file
 				owners, _ := e.DB.GetFileOwners(oldPath)
 				if len(owners) <= 1 {
+					if oldRec.IsConfig {
+						fullOld := filepath.Join(e.Cfg.RootDir, strings.TrimPrefix(oldPath, "/"))
+						if diskSHA, err := flp.HashFile(fullOld); err == nil && oldRec.SHA256 != "" && diskSHA != oldRec.SHA256 {
+							configNotes = append(configNotes, fmt.Sprintf("preserved modified config file: %s", oldPath))
+							continue
+						}
+					}
 					staleRemovals = append(staleRemovals, oldPath)
 				}
 			}
@@ -203,6 +214,7 @@ func (e *Engine) InstallLocalArchives(paths []string, opts InstallOptions) (maxI
 				bak := ent.FinalPath + ".fmpm-old." + txID
 				if err := os.Rename(ent.FinalPath, bak); err == nil {
 					ent.BackupPath = bak
+					ent.Applied = true
 				}
 			}
 			continue
@@ -210,15 +222,17 @@ func (e *Engine) InstallLocalArchives(paths []string, opts InstallOptions) (maxI
 		if _, err := os.Lstat(ent.FinalPath); err == nil {
 			bak := ent.FinalPath + ".fmpm-old." + txID
 			if err := os.Rename(ent.FinalPath, bak); err != nil {
-				e.rollbackJournal(journal)
+				e.rollbackJournal(journal, false)
 				return maxImpact, nil, fmt.Errorf("backup %s: %w", ent.FinalPath, err)
 			}
 			ent.BackupPath = bak
+			ent.Applied = true
 		}
 		if err := os.Rename(ent.StagedPath, ent.FinalPath); err != nil {
-			e.rollbackJournal(journal)
+			e.rollbackJournal(journal, false)
 			return maxImpact, nil, fmt.Errorf("commit %s: %w", ent.FinalPath, err)
 		}
+		ent.Applied = true
 	}
 
 	// Match triggers to queue inside the same DB transaction
@@ -230,7 +244,7 @@ func (e *Engine) InstallLocalArchives(paths []string, opts InstallOptions) (maxI
 		mode = "root"
 	}
 	if err := e.commitDB(infos, opts, matchedTriggers, mode); err != nil {
-		e.rollbackJournal(journal)
+		e.rollbackJournal(journal, false)
 		return maxImpact, nil, fmt.Errorf("db commit: %w", err)
 	}
 
@@ -297,15 +311,22 @@ func (e *Engine) Recover() (string, error) {
 
 	if j.DBCommitted {
 		for _, ent := range j.Entries {
-			if ent.BackupPath != "" {
-				_ = os.Remove(ent.BackupPath)
+			bak := ent.BackupPath
+			if bak == "" && j.TxID != "" && ent.FinalPath != "" {
+				candidate := ent.FinalPath + ".fmpm-old." + j.TxID
+				if _, err := os.Lstat(candidate); err == nil {
+					bak = candidate
+				}
+			}
+			if bak != "" {
+				_ = os.Remove(bak)
 			}
 		}
 		_ = os.Remove(e.Cfg.JournalPath())
 		return fmt.Sprintf("recovered forward: cleaned backups for committed %s", j.TxID), nil
 	}
 
-	e.rollbackJournal(&j)
+	e.rollbackJournal(&j, true)
 	_ = os.Remove(e.Cfg.JournalPath())
 	return fmt.Sprintf("rolled back uncommitted %s cleanly", j.TxID), nil
 }
@@ -331,24 +352,51 @@ func (e *Engine) ApplyOffline() error {
 		}
 		paths = append(paths, p.ArchivePath)
 	}
-	if _, _, err := e.InstallLocalArchives(paths, InstallOptions{ForceOnline: true, Manual: true}); err != nil {
+	opts := plan.Options
+	opts.ForceOnline = true
+	opts.ForceOffline = false
+	if plan.Options == (InstallOptions{}) {
+		opts.Manual = true
+	}
+	if _, _, err := e.InstallLocalArchives(paths, opts); err != nil {
 		return err
 	}
 	return os.Remove(e.Cfg.OfflinePlanPath())
 }
 
-func (e *Engine) stageOfflinePlan(paths []string, infos []*flp.PackageInfo, maxImpact string) error {
+func (e *Engine) stageOfflinePlan(paths []string, infos []*flp.PackageInfo, maxImpact string, opts InstallOptions) error {
+	offlineDir := filepath.Join(e.Cfg.CacheDir, "offline")
+	if err := os.MkdirAll(offlineDir, 0755); err != nil {
+		return err
+	}
 	plan := OfflinePlan{
 		CreatedAt: time.Now().Unix(),
 		MaxImpact: maxImpact,
+		Options:   opts,
 	}
 	for i, info := range infos {
-		absPath, err := filepath.Abs(paths[i])
+		absSrc, err := filepath.Abs(paths[i])
 		if err != nil {
 			return err
 		}
+		shaPrefix := info.ArchiveSHA
+		if len(shaPrefix) > 12 {
+			shaPrefix = shaPrefix[:12]
+		}
+		cacheName := fmt.Sprintf("%s-%s-%s-%s.flp",
+			filepath.Base(info.Meta.Name),
+			filepath.Base(info.Meta.Version),
+			filepath.Base(info.Meta.Arch),
+			shaPrefix,
+		)
+		cachePath := filepath.Join(offlineDir, cacheName)
+		if absSrc != cachePath {
+			if err := copyFileAtomic(absSrc, cachePath); err != nil {
+				return fmt.Errorf("stage offline archive %s: %w", absSrc, err)
+			}
+		}
 		plan.Packages = append(plan.Packages, OfflinePkg{
-			ArchivePath: absPath,
+			ArchivePath: cachePath,
 			SHA256:      info.ArchiveSHA,
 			Name:        info.Meta.Name,
 			Arch:        info.Meta.Arch,
@@ -363,6 +411,34 @@ func (e *Engine) stageOfflinePlan(paths []string, infos []*flp.PackageInfo, maxI
 		return err
 	}
 	return os.WriteFile(e.Cfg.OfflinePlanPath(), raw, 0644)
+}
+
+func copyFileAtomic(src, dst string) error {
+	in, err := os.Open(src)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	tmp := dst + ".tmp"
+	out, err := os.OpenFile(tmp, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0644)
+	if err != nil {
+		return err
+	}
+	if _, err := io.Copy(out, in); err != nil {
+		out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := out.Sync(); err != nil {
+		out.Close()
+		_ = os.Remove(tmp)
+		return err
+	}
+	if err := out.Close(); err != nil {
+		_ = os.Remove(tmp)
+		return err
+	}
+	return os.Rename(tmp, dst)
 }
 
 func (e *Engine) verifyConflicts(infos []*flp.PackageInfo, overwrite bool) error {
@@ -459,14 +535,25 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 		}
 
 		cleanRel := filepath.Clean(hdr.Name)
-		if strings.HasPrefix(cleanRel, "..") {
+		if cleanRel == "." || cleanRel == ".." || filepath.IsAbs(cleanRel) || strings.HasPrefix(cleanRel, ".."+string(os.PathSeparator)) {
 			return nil, nil, fmt.Errorf("illegal path in archive: %s", hdr.Name)
 		}
 		absLogical := "/" + filepath.ToSlash(cleanRel)
 		finalPath := filepath.Join(e.Cfg.RootDir, cleanRel)
+		if err := ensurePathWithinRoot(e.Cfg.RootDir, filepath.Dir(finalPath)); err != nil {
+			return nil, nil, fmt.Errorf("unsafe parent path for %s: %w", hdr.Name, err)
+		}
 
 		if hdr.Typeflag == tar.TypeDir {
 			if err := os.MkdirAll(finalPath, os.FileMode(hdr.Mode)&0777); err != nil {
+				return nil, nil, err
+			}
+			if os.Geteuid() == 0 {
+				if err := syscall.Chown(finalPath, hdr.Uid, hdr.Gid); err != nil {
+					return nil, nil, err
+				}
+			}
+			if err := os.Chmod(finalPath, tarFileMode(hdr.Mode)); err != nil {
 				return nil, nil, err
 			}
 			continue
@@ -491,7 +578,7 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 						// Preserve user's config, write new config as <path>.fmnew
 						fmnewPath := finalPath + ".fmnew"
 						staged := filepath.Join(filepath.Dir(fmnewPath), "."+filepath.Base(fmnewPath)+".fmpm-new."+txID)
-						if err := writeRegFile(staged, tr, hdr); err != nil {
+						if err := writeRegFile(staged, tr, hdr, manifestSHA[absLogical]); err != nil {
 							return nil, nil, err
 						}
 						entries = append(entries, JournalEntry{FinalPath: fmnewPath, StagedPath: staged})
@@ -505,7 +592,7 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 		stagedPath := filepath.Join(filepath.Dir(finalPath), "."+filepath.Base(finalPath)+".fmpm-new."+txID)
 		switch hdr.Typeflag {
 		case tar.TypeReg:
-			if err := writeRegFile(stagedPath, tr, hdr); err != nil {
+			if err := writeRegFile(stagedPath, tr, hdr, manifestSHA[absLogical]); err != nil {
 				return nil, nil, err
 			}
 		case tar.TypeSymlink:
@@ -514,7 +601,14 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 				return nil, nil, err
 			}
 		case tar.TypeLink:
-			linkTarget := filepath.Join(e.Cfg.RootDir, filepath.Clean(hdr.Linkname))
+			cleanLink := filepath.Clean(hdr.Linkname)
+			if cleanLink == "." || cleanLink == ".." || filepath.IsAbs(cleanLink) || strings.HasPrefix(cleanLink, ".."+string(os.PathSeparator)) {
+				return nil, nil, fmt.Errorf("illegal hardlink target in archive: %s", hdr.Linkname)
+			}
+			linkTarget := filepath.Join(e.Cfg.RootDir, cleanLink)
+			if err := ensurePathWithinRoot(e.Cfg.RootDir, filepath.Dir(linkTarget)); err != nil {
+				return nil, nil, fmt.Errorf("unsafe hardlink target %s: %w", hdr.Linkname, err)
+			}
 			if staged, ok := stagedByFinal[linkTarget]; ok {
 				linkTarget = staged
 			}
@@ -535,12 +629,79 @@ func (e *Engine) stageArchive(archivePath string, info *flp.PackageInfo, txID st
 	return entries, notes, nil
 }
 
-func writeRegFile(dest string, r io.Reader, hdr *tar.Header) error {
+func tarFileMode(raw int64) os.FileMode {
+	mode := os.FileMode(raw & 0777)
+	if raw&04000 != 0 {
+		mode |= os.ModeSetuid
+	}
+	if raw&02000 != 0 {
+		mode |= os.ModeSetgid
+	}
+	if raw&01000 != 0 {
+		mode |= os.ModeSticky
+	}
+	return mode
+}
+
+func isPathWithinRoot(rootDir, target string) bool {
+	cleanRoot := filepath.Clean(rootDir)
+	cleanTarget := filepath.Clean(target)
+	if cleanRoot == "/" {
+		return strings.HasPrefix(cleanTarget, "/")
+	}
+	return cleanTarget == cleanRoot || strings.HasPrefix(cleanTarget, cleanRoot+string(os.PathSeparator))
+}
+
+func ensurePathWithinRoot(rootDir, dirPath string) error {
+	cleanRoot := filepath.Clean(rootDir)
+	cleanDir := filepath.Clean(dirPath)
+	if !isPathWithinRoot(cleanRoot, cleanDir) {
+		return fmt.Errorf("path %s escapes root %s", cleanDir, cleanRoot)
+	}
+	rel, err := filepath.Rel(cleanRoot, cleanDir)
+	if err != nil || rel == "." {
+		return err
+	}
+	cur := cleanRoot
+	for _, part := range strings.Split(rel, string(os.PathSeparator)) {
+		if part == "" || part == "." {
+			continue
+		}
+		cur = filepath.Join(cur, part)
+		fi, err := os.Lstat(cur)
+		if err != nil {
+			if os.IsNotExist(err) {
+				return nil
+			}
+			return err
+		}
+		if fi.Mode()&os.ModeSymlink != 0 {
+			target, err := os.Readlink(cur)
+			if err != nil {
+				return err
+			}
+			var resolved string
+			if filepath.IsAbs(target) {
+				resolved = filepath.Join(cleanRoot, strings.TrimPrefix(target, "/"))
+			} else {
+				resolved = filepath.Join(filepath.Dir(cur), target)
+			}
+			if !isPathWithinRoot(cleanRoot, resolved) {
+				return fmt.Errorf("symlink %s -> %s escapes root %s", cur, target, cleanRoot)
+			}
+			cur = resolved
+		}
+	}
+	return nil
+}
+
+func writeRegFile(dest string, r io.Reader, hdr *tar.Header, expectedSHA string) error {
 	out, err := os.OpenFile(dest, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, os.FileMode(hdr.Mode)&0777)
 	if err != nil {
 		return err
 	}
-	if _, err := io.Copy(out, r); err != nil {
+	h := sha256.New()
+	if _, err := io.Copy(io.MultiWriter(out, h), r); err != nil {
 		out.Close()
 		_ = os.Remove(dest)
 		return err
@@ -554,20 +715,23 @@ func writeRegFile(dest string, r io.Reader, hdr *tar.Header) error {
 		_ = os.Remove(dest)
 		return err
 	}
-	// Restore special mode bits (setuid/setgid/sticky) and ownership when running as root
-	mode := os.FileMode(hdr.Mode & 0777)
-	if hdr.Mode&04000 != 0 {
-		mode |= os.ModeSetuid
+	if want := strings.ToLower(strings.TrimSpace(expectedSHA)); want != "" {
+		got := hex.EncodeToString(h.Sum(nil))
+		if got != want {
+			_ = os.Remove(dest)
+			return fmt.Errorf("sha256 mismatch extracting %s: got %s, want %s", hdr.Name, got, want)
+		}
 	}
-	if hdr.Mode&02000 != 0 {
-		mode |= os.ModeSetgid
-	}
-	if hdr.Mode&01000 != 0 {
-		mode |= os.ModeSticky
-	}
-	_ = os.Chmod(dest, mode)
+	// Chown BEFORE Chmod so setuid/setgid bits are not stripped by chown on Linux.
 	if os.Geteuid() == 0 {
-		_ = syscall.Chown(dest, hdr.Uid, hdr.Gid)
+		if err := syscall.Chown(dest, hdr.Uid, hdr.Gid); err != nil {
+			_ = os.Remove(dest)
+			return err
+		}
+	}
+	if err := os.Chmod(dest, tarFileMode(hdr.Mode)); err != nil {
+		_ = os.Remove(dest)
+		return err
 	}
 	return nil
 }
@@ -699,13 +863,26 @@ func (e *Engine) cleanupStaged(j *Journal) {
 	}
 }
 
-func (e *Engine) rollbackJournal(j *Journal) {
+func (e *Engine) rollbackJournal(j *Journal, isCrashRecovery bool) {
 	for i := len(j.Entries) - 1; i >= 0; i-- {
 		ent := j.Entries[i]
-		if ent.BackupPath != "" {
-			_ = os.Rename(ent.BackupPath, ent.FinalPath)
+		bak := ent.BackupPath
+		if bak == "" && j.TxID != "" && ent.FinalPath != "" {
+			candidate := ent.FinalPath + ".fmpm-old." + j.TxID
+			if _, err := os.Lstat(candidate); err == nil {
+				bak = candidate
+			}
+		}
+		if bak != "" {
+			_ = os.Rename(bak, ent.FinalPath)
 		} else if !ent.RemoveOnly && ent.FinalPath != "" {
-			_ = os.Remove(ent.FinalPath)
+			if ent.Applied {
+				_ = os.Remove(ent.FinalPath)
+			} else if isCrashRecovery && ent.StagedPath != "" {
+				if _, err := os.Lstat(ent.StagedPath); os.IsNotExist(err) {
+					_ = os.Remove(ent.FinalPath)
+				}
+			}
 		}
 		if ent.StagedPath != "" {
 			_ = os.Remove(ent.StagedPath)

@@ -10,15 +10,17 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
+	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/flmpst/fmpm/internal/config"
 	"github.com/flmpst/fmpm/internal/db"
 	"github.com/flmpst/fmpm/internal/flp"
-	"github.com/ProtonMail/go-crypto/openpgp"
 	"github.com/klauspost/compress/zstd"
 )
 
@@ -86,10 +88,16 @@ func SyncRepo(cfg *config.Config, database *db.DB, rc config.RepoConfig) error {
 	return nil
 }
 
+const (
+	maxReleaseBytes = 4 << 20   // 4 MiB
+	maxSigBytes     = 1 << 20   // 1 MiB
+	maxIndexBytes   = 128 << 20 // 128 MiB
+)
+
 func syncRepoArch(cfg *config.Config, database *db.DB, client *http.Client, rc config.RepoConfig, arch string) error {
 	var lastETag string
 	var lastSerial int64
-	_ = database.Conn().QueryRow(`SELECT last_etag, last_serial FROM repositories WHERE name = ?`, rc.Name).Scan(&lastETag, &lastSerial)
+	_ = database.Conn().QueryRow(`SELECT last_etag, last_serial FROM repo_arch_state WHERE repo = ? AND arch = ?`, rc.Name, arch).Scan(&lastETag, &lastSerial)
 
 	var lastErr error
 	for _, mirror := range rc.Mirrors {
@@ -119,7 +127,7 @@ func syncRepoArch(cfg *config.Config, database *db.DB, client *http.Client, rc c
 			lastErr = fmt.Errorf("HTTP %d from %s", resp.StatusCode, relURL)
 			continue
 		}
-		relRaw, err := io.ReadAll(resp.Body)
+		relRaw, err := readLimited(resp.Body, maxReleaseBytes)
 		etag := resp.Header.Get("ETag")
 		resp.Body.Close()
 		if err != nil {
@@ -129,12 +137,16 @@ func syncRepoArch(cfg *config.Config, database *db.DB, client *http.Client, rc c
 
 		// Verify OpenPGP signature if GPGKey is configured.
 		if rc.GPGKey != "" {
-			sigBytes, err := httpGetBytes(client, relURL+".sig")
+			sigBytes, err := httpGetBytes(client, relURL+".sig", maxSigBytes)
 			if err != nil {
 				lastErr = fmt.Errorf("fetch Release.json.sig: %w", err)
 				continue
 			}
-			if err := verifyOpenPGP(relRaw, sigBytes, rc.GPGKey); err != nil {
+			keyPath := rc.GPGKey
+			if !filepath.IsAbs(keyPath) {
+				keyPath = filepath.Join(cfg.KeysDir(), keyPath)
+			}
+			if err := verifyOpenPGP(relRaw, sigBytes, keyPath); err != nil {
 				return fmt.Errorf("Release.json signature failed (%s): %w", mirror, err)
 			}
 		}
@@ -173,8 +185,23 @@ func syncRepoArch(cfg *config.Config, database *db.DB, client *http.Client, rc c
 	return fmt.Errorf("all mirrors failed: %w", lastErr)
 }
 
+func sanitizeRefPath(p string) (string, error) {
+	if p == "" || strings.Contains(p, "://") || strings.HasPrefix(p, "/") {
+		return "", fmt.Errorf("illegal release ref path: %q", p)
+	}
+	clean := path.Clean(p)
+	if clean == "." || clean == ".." || strings.HasPrefix(clean, "../") {
+		return "", fmt.Errorf("illegal release ref path: %q", p)
+	}
+	return clean, nil
+}
+
 func fetchVerifiedPackages(client *http.Client, baseURL string, ref ReleaseFileRef) (*PackagesIndex, error) {
-	raw, err := httpGetBytes(client, baseURL+"/"+ref.Path)
+	relPath, err := sanitizeRefPath(ref.Path)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := httpGetBytes(client, baseURL+"/"+relPath, maxIndexBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +220,11 @@ func fetchVerifiedPackages(client *http.Client, baseURL string, ref ReleaseFileR
 }
 
 func fetchVerifiedCommands(client *http.Client, baseURL string, ref ReleaseFileRef) (*CommandsIndex, error) {
-	raw, err := httpGetBytes(client, baseURL+"/"+ref.Path)
+	relPath, err := sanitizeRefPath(ref.Path)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := httpGetBytes(client, baseURL+"/"+relPath, maxIndexBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -213,13 +244,23 @@ func fetchVerifiedCommands(client *http.Client, baseURL string, ref ReleaseFileR
 
 func commitRepoIndex(database *db.DB, rc config.RepoConfig, arch, mirror string, serial int64, etag string, pkgIdx *PackagesIndex, cmdIdx *CommandsIndex) error {
 	return database.Tx(func(tx *sql.Tx) error {
+		now := time.Now().Unix()
 		_, err := tx.Exec(`
 			INSERT INTO repositories(name, url, priority, enabled, last_sync, last_serial, last_etag)
 			VALUES(?, ?, ?, 1, ?, ?, ?)
 			ON CONFLICT(name) DO UPDATE SET
 				url=excluded.url, priority=excluded.priority, last_sync=excluded.last_sync,
 				last_serial=excluded.last_serial, last_etag=excluded.last_etag
-		`, rc.Name, mirror, rc.Priority, time.Now().Unix(), serial, etag)
+		`, rc.Name, mirror, rc.Priority, now, serial, etag)
+		if err != nil {
+			return err
+		}
+		_, err = tx.Exec(`
+			INSERT INTO repo_arch_state(repo, arch, last_sync, last_serial, last_etag)
+			VALUES(?, ?, ?, ?, ?)
+			ON CONFLICT(repo, arch) DO UPDATE SET
+				last_sync=excluded.last_sync, last_serial=excluded.last_serial, last_etag=excluded.last_etag
+		`, rc.Name, arch, now, serial, etag)
 		if err != nil {
 			return err
 		}
@@ -296,7 +337,19 @@ func BenchmarkMirrors(mg *config.MirrorGroup, channel, repoName, arch string, ti
 	return results
 }
 
-func httpGetBytes(client *http.Client, url string) ([]byte, error) {
+func readLimited(r io.Reader, limit int64) ([]byte, error) {
+	lr := io.LimitReader(r, limit+1)
+	data, err := io.ReadAll(lr)
+	if err != nil {
+		return nil, err
+	}
+	if int64(len(data)) > limit {
+		return nil, fmt.Errorf("response exceeded size limit of %d bytes", limit)
+	}
+	return data, nil
+}
+
+func httpGetBytes(client *http.Client, url string, limit int64) ([]byte, error) {
 	resp, err := client.Get(url)
 	if err != nil {
 		return nil, err
@@ -305,14 +358,18 @@ func httpGetBytes(client *http.Client, url string) ([]byte, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, fmt.Errorf("HTTP %d from %s", resp.StatusCode, url)
 	}
-	return io.ReadAll(resp.Body)
+	return readLimited(resp.Body, limit)
 }
 
 func checkSHA256(data []byte, want string) error {
+	w := strings.ToLower(strings.TrimSpace(want))
+	if w == "" {
+		return fmt.Errorf("missing expected sha256")
+	}
 	sum := sha256.Sum256(data)
 	got := hex.EncodeToString(sum[:])
-	if got != strings.ToLower(strings.TrimSpace(want)) {
-		return fmt.Errorf("sha256 mismatch: got %s, want %s", got, want)
+	if got != w {
+		return fmt.Errorf("sha256 mismatch: got %s, want %s", got, w)
 	}
 	return nil
 }
@@ -323,7 +380,7 @@ func decompressZstd(data []byte) ([]byte, error) {
 		return nil, err
 	}
 	defer zr.Close()
-	return io.ReadAll(zr)
+	return readLimited(zr, maxIndexBytes)
 }
 
 func verifyOpenPGP(payload, sigBytes []byte, pubKeyPath string) error {

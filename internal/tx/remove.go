@@ -120,10 +120,11 @@ func (e *Engine) RemovePackages(targets []RemoveTarget) (string, error) {
 		if _, err := os.Lstat(ent.FinalPath); err == nil {
 			bak := ent.FinalPath + ".fmpm-old." + txID
 			if err := os.Rename(ent.FinalPath, bak); err != nil {
-				e.rollbackJournal(journal)
+				e.rollbackJournal(journal, false)
 				return maxImpact, fmt.Errorf("remove %s: %w", ent.FinalPath, err)
 			}
 			ent.BackupPath = bak
+			ent.Applied = true
 		}
 	}
 
@@ -162,7 +163,7 @@ func (e *Engine) RemovePackages(targets []RemoveTarget) (string, error) {
 		return nil
 	})
 	if err != nil {
-		e.rollbackJournal(journal)
+		e.rollbackJournal(journal, false)
 		return maxImpact, fmt.Errorf("db commit remove: %w", err)
 	}
 

@@ -57,7 +57,8 @@ func cmdInstall(rootDir string, args []string) int {
 	allLocal := true
 	for _, a := range fs.Args() {
 		if !strings.HasSuffix(a, ".flp") {
-			if _, err := os.Stat(a); err != nil {
+			info, err := os.Stat(a)
+			if err != nil || !info.Mode().IsRegular() {
 				allLocal = false
 				break
 			}

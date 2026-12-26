@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-const currentSchemaVersion = 2
+const currentSchemaVersion = 3
 
 const (
 	ReasonDependency = 0
@@ -216,6 +216,14 @@ func migrate(conn *sql.DB) error {
 		`CREATE TABLE IF NOT EXISTS pending_triggers (
 			trigger_name TEXT PRIMARY KEY,
 			queued_at    INTEGER NOT NULL
+		)`,
+		`CREATE TABLE IF NOT EXISTS repo_arch_state (
+			repo        TEXT NOT NULL,
+			arch        TEXT NOT NULL,
+			last_sync   INTEGER NOT NULL DEFAULT 0,
+			last_serial INTEGER NOT NULL DEFAULT 0,
+			last_etag   TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (repo, arch)
 		)`,
 		fmt.Sprintf(`PRAGMA user_version = %d`, currentSchemaVersion),
 	}

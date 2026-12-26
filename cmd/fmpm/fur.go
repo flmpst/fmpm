@@ -27,7 +27,11 @@ func installFURTargets(rootDir string, args []string, opts tx.InstallOptions) in
 
 	furCacheDir := os.Getenv("FMPM_FUR_DIR")
 	if furCacheDir == "" {
-		furCacheDir = filepath.Join(rootDir, "var", "cache", "fmpm", "fur")
+		baseRoot := rootDir
+		if baseRoot == "" {
+			baseRoot = "/"
+		}
+		furCacheDir = filepath.Join(baseRoot, "var", "cache", "fmpm", "fur")
 	}
 	furBaseURL := os.Getenv("FMPM_FUR_BASE_URL")
 	if furBaseURL == "" {
