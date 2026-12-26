@@ -92,10 +92,12 @@ func (b *Bridge) loadState() ([]libsolver.Package, []libsolver.Package, map[stri
 		remotePkgs = append(remotePkgs, sp)
 
 		key := fmt.Sprintf("%s@%s:%s#%s", rec.Name, rec.Arch, rec.Version, rec.Repo)
-		remoteIndex[key] = rec
+		if prev, exists := remoteIndex[key]; !exists || rec.Release > prev.Release {
+			remoteIndex[key] = rec
+		}
 		// Also index without repo suffix for fallback lookup
 		plainKey := fmt.Sprintf("%s@%s:%s", rec.Name, rec.Arch, rec.Version)
-		if prev, exists := remoteIndex[plainKey]; !exists || rec.Priority > prev.Priority {
+		if prev, exists := remoteIndex[plainKey]; !exists || rec.Priority > prev.Priority || (rec.Priority == prev.Priority && rec.Release > prev.Release) {
 			remoteIndex[plainKey] = rec
 		}
 	}

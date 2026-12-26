@@ -89,13 +89,44 @@ func Run(t Trigger, rootDir string, customRoot bool) (skipped bool, err error) {
 	defer cancel()
 
 	cmd := exec.CommandContext(ctx, "sh", "-c", t.Exec)
-	cmd.Env = append(os.Environ(), "FMPM_ROOT="+rootDir)
+	cmd.Env = buildTriggerEnv(rootDir)
 	cmd.Stdout = os.Stdout
 	cmd.Stderr = os.Stderr
 	if err := cmd.Run(); err != nil {
 		return false, fmt.Errorf("trigger %s failed: %w", t.Name, err)
 	}
 	return false, nil
+}
+
+func buildTriggerEnv(rootDir string) []string {
+	requiredDirs := []string{"/usr/sbin", "/sbin", "/usr/bin", "/bin"}
+	env := os.Environ()
+	out := make([]string, 0, len(env)+2)
+	foundPath := false
+	for _, kv := range env {
+		if strings.HasPrefix(kv, "PATH=") {
+			foundPath = true
+			cur := strings.TrimPrefix(kv, "PATH=")
+			parts := filepath.SplitList(cur)
+			seen := make(map[string]bool, len(parts))
+			for _, p := range parts {
+				seen[p] = true
+			}
+			for _, req := range requiredDirs {
+				if !seen[req] {
+					parts = append(parts, req)
+				}
+			}
+			out = append(out, "PATH="+strings.Join(parts, string(os.PathListSeparator)))
+			continue
+		}
+		out = append(out, kv)
+	}
+	if !foundPath {
+		out = append(out, "PATH="+strings.Join(requiredDirs, string(os.PathListSeparator)))
+	}
+	out = append(out, "FMPM_ROOT="+rootDir)
+	return out
 }
 
 func matchesEvent(events []string, ev string) bool {

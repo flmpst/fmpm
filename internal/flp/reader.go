@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path"
 	"strconv"
 	"strings"
 
@@ -141,7 +142,7 @@ func ReadPackageInfo(flpPath string) (*PackageInfo, error) {
 	info := &PackageInfo{ArchiveSHA: sha}
 	gotMeta := false
 
-	for i := 0; i < 4; i++ {
+	for {
 		hdr, err := tr.Next()
 		if err == io.EOF {
 			break
@@ -149,7 +150,10 @@ func ReadPackageInfo(flpPath string) (*PackageInfo, error) {
 		if err != nil {
 			return nil, err
 		}
-		switch hdr.Name {
+		name := strings.TrimPrefix(path.Clean(hdr.Name), "./")
+		switch name {
+		case ".FLP":
+			continue
 		case MetaEntryPath:
 			raw, err := io.ReadAll(tr)
 			if err != nil {
@@ -182,6 +186,9 @@ func ReadPackageInfo(flpPath string) (*PackageInfo, error) {
 			}
 			info.PostCommit = string(raw)
 		default:
+			if strings.HasPrefix(name, ".FLP/") {
+				continue
+			}
 			if gotMeta {
 				return info, nil
 			}

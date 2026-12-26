@@ -64,7 +64,16 @@ func (d *Downloader) DownloadAll(items []Item) ([]string, error) {
 			sem <- struct{}{}
 			defer func() { <-sem }()
 
-			dest := filepath.Join(d.CacheDir, it.Filename)
+			baseName := filepath.Base(it.Filename)
+			if baseName == "" || baseName == "." || baseName == ".." || baseName != it.Filename {
+				mu.Lock()
+				if firstErr == nil {
+					firstErr = fmt.Errorf("download %s failed: invalid filename %q", it.Name, it.Filename)
+				}
+				mu.Unlock()
+				return
+			}
+			dest := filepath.Join(d.CacheDir, baseName)
 			if err := verifyFileSHA256(dest, it.SHA256); err == nil {
 				paths[idx] = dest
 				return
@@ -120,23 +129,29 @@ func downloadOne(client *http.Client, url, dest, wantSHA string) error {
 		return err
 	}
 
-	got := hex.EncodeToString(h.Sum(nil))
-	if wantSHA != "" && got != strings.ToLower(strings.TrimSpace(wantSHA)) {
+	want := strings.ToLower(strings.TrimSpace(wantSHA))
+	if want == "" {
 		_ = os.Remove(tmp)
-		return fmt.Errorf("sha256 mismatch for %s: got %s, want %s", filepath.Base(dest), got, wantSHA)
+		return fmt.Errorf("missing expected sha256 for %s", filepath.Base(dest))
+	}
+	got := hex.EncodeToString(h.Sum(nil))
+	if got != want {
+		_ = os.Remove(tmp)
+		return fmt.Errorf("sha256 mismatch for %s: got %s, want %s", filepath.Base(dest), got, want)
 	}
 	return os.Rename(tmp, dest)
 }
 
 func verifyFileSHA256(path, wantSHA string) error {
+	want := strings.ToLower(strings.TrimSpace(wantSHA))
+	if want == "" {
+		return fmt.Errorf("missing expected sha256")
+	}
 	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-	if wantSHA == "" {
-		return nil
-	}
 	h := sha256.New()
 	if _, err := io.Copy(h, f); err != nil {
 		return err
