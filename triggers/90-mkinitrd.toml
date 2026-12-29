@@ -1,0 +1,26 @@
+name = "mkinitrd"
+order = 90
+match_paths = [
+  "/boot/vmlinuz-*",
+  "/usr/lib/modules/*",
+  "/usr/bin/mkinitrd",
+  "/usr/share/mkinitrd/*",
+  "/etc/mkinitrd.d/*",
+]
+events = ["install", "upgrade"]
+root_aware = true
+timeout_sec = 300
+exec = '''
+if command -v mkinitrd >/dev/null 2>&1 && [ -d "$FMPM_ROOT/usr/lib/modules" ]; then
+  for kdir in "$FMPM_ROOT"/usr/lib/modules/*; do
+    [ -d "$kdir" ] || continue
+    kver="$(basename "$kdir")"
+    [ -f "$FMPM_ROOT/boot/vmlinuz-$kver" ] || continue
+    if [ "$FMPM_ROOT" = "/" ]; then
+      mkinitrd -y -k "$kver"
+    else
+      mkinitrd -y -r "$FMPM_ROOT" -k "$kver"
+    fi
+  done
+fi
+'''
