@@ -13,7 +13,7 @@ import (
 	"github.com/flmpst/fmpm/internal/repo"
 	"github.com/flmpst/fmpm/internal/solverbridge"
 	"github.com/flmpst/fmpm/internal/tx"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 	"github.com/BurntSushi/toml"
 )
 

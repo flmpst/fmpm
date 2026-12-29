@@ -20,7 +20,7 @@ import (
 	"github.com/flmpst/fmpm/internal/flp"
 	"github.com/flmpst/fmpm/internal/i18n"
 	"github.com/flmpst/fmpm/internal/triggers"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 )
 
 type InstallOptions struct {

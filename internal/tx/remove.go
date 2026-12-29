@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/flmpst/fmpm/internal/triggers"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 )
 
 type RemoveTarget struct {
