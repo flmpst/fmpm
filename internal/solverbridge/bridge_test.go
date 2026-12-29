@@ -7,7 +7,7 @@ import (
 	"github.com/flmpst/fmpm/internal/config"
 	"github.com/flmpst/fmpm/internal/db"
 	"github.com/flmpst/fmpm/internal/flp"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 )
 
 func seedRepoPkg(t *testing.T, database *db.DB, repo string, prio int, meta flp.Meta) {

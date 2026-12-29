@@ -14,7 +14,7 @@ import (
 	"github.com/flmpst/fmpm/internal/i18n"
 	"github.com/flmpst/fmpm/internal/solverbridge"
 	"github.com/flmpst/fmpm/internal/tx"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 )
 
 func cmdInstall(rootDir string, args []string) int {

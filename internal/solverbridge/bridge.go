@@ -8,7 +8,7 @@ import (
 	"github.com/flmpst/fmpm/internal/config"
 	"github.com/flmpst/fmpm/internal/db"
 	"github.com/flmpst/fmpm/internal/flp"
-	"github.com/flmpst/libsolver"
+	"github.com/flmpst/libsolver/v2"
 )
 
 type RemoteRecord struct {
