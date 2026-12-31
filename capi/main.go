@@ -464,6 +464,58 @@ func fmpm_client_get_package(h C.fmpm_client_handle_t, name *C.char, outSingle *
 	return C.FMPM_OK
 }
 
+//export fmpm_client_list_installed
+func fmpm_client_list_installed(h C.fmpm_client_handle_t, outList *C.fmpm_pkg_list_handle_t) (rc C.fmpm_err_t) {
+	if outList == nil {
+		return C.FMPM_ERR_INVALID_ARG
+	}
+	*outList = 0
+	st, ok := getClientState(h)
+	if !ok {
+		return C.FMPM_ERR_INVALID_HANDLE
+	}
+	defer func() {
+		if r := recover(); r != nil {
+			st.mu.Lock()
+			st.setErr(fmt.Sprintf("internal panic: %v", r))
+			st.mu.Unlock()
+			rc = C.FMPM_ERR_INTERNAL
+		}
+	}()
+
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	installed, err := st.client.ListInstalled()
+	if err != nil {
+		st.setErr(err.Error())
+		return C.FMPM_ERR_IO
+	}
+	pkgs := make([]fmpm.RepoPackage, 0, len(installed))
+	for _, ip := range installed {
+		var meta struct {
+			Description string `json:"description"`
+		}
+		if ip.MetaJSON != "" {
+			_ = json.Unmarshal([]byte(ip.MetaJSON), &meta)
+		}
+		repo := ip.Repository
+		if repo == "" {
+			repo = "installed"
+		}
+		pkgs = append(pkgs, fmpm.RepoPackage{
+			Name:         ip.Name,
+			Version:      ip.Version,
+			Architecture: ip.Arch,
+			Description:  meta.Description,
+			Repository:   repo,
+			Impact:       ip.Impact,
+		})
+	}
+	st.setErr("")
+	*outList = C.fmpm_pkg_list_handle_t(cgo.NewHandle(newPkgListState(pkgs)))
+	return C.FMPM_OK
+}
+
 //export fmpm_pkg_list_count
 func fmpm_pkg_list_count(h C.fmpm_pkg_list_handle_t) C.size_t {
 	ls, ok := getPkgListState(h)
