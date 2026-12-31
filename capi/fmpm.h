@@ -99,6 +99,7 @@ void       fmpm_repo_list_free(fmpm_repo_list_handle_t list);
 /* Package query operations */
 fmpm_err_t fmpm_client_search_packages(fmpm_client_handle_t client, const char *query, fmpm_pkg_list_handle_t *out_list);
 fmpm_err_t fmpm_client_get_package(fmpm_client_handle_t client, const char *name, fmpm_pkg_list_handle_t *out_single);
+fmpm_err_t fmpm_client_list_installed(fmpm_client_handle_t client, fmpm_pkg_list_handle_t *out_list);
 
 size_t     fmpm_pkg_list_count(fmpm_pkg_list_handle_t list);
 fmpm_err_t fmpm_pkg_list_get(fmpm_pkg_list_handle_t list, size_t index, fmpm_pkg_info_t *out_info);
