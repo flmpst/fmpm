@@ -265,6 +265,15 @@ func metaToSolverPkg(m flp.Meta, repoName string, prio int) libsolver.Package {
 					Name:       name,
 					Constraint: constraint,
 				})
+				// Allow unversioned SONAME provides (e.g. "libc.so.6(x86_64)") to satisfy
+				// ELF symbol-versioned deps (e.g. "libc.so.6(GLIBC_2.38)(x86_64)") emitted
+				// by pkgbuilder when local DB packages do not record DT_VERDEF versions.
+				if base := stripELFSymVer(name); base != "" && base != name {
+					group.Alternatives = append(group.Alternatives, libsolver.Dependency{
+						Name:       base,
+						Constraint: constraint,
+					})
+				}
 			}
 		}
 		if len(group.Alternatives) > 0 {
@@ -315,4 +324,23 @@ func splitProvide(s string) (name, ver string) {
 		return strings.TrimSpace(s[:idx]), strings.TrimSpace(s[idx+1:])
 	}
 	return strings.TrimSpace(s), ""
+}
+
+// stripELFSymVer converts "<soname>(<symver>)(<arch>)" (e.g. "libc.so.6(GLIBC_2.38)(x86_64)")
+// to "<soname>(<arch>)" (e.g. "libc.so.6(x86_64)"). Returns "" if s does not match.
+func stripELFSymVer(s string) string {
+	firstOpen := strings.IndexByte(s, '(')
+	if firstOpen <= 0 {
+		return ""
+	}
+	firstClose := strings.IndexByte(s[firstOpen+1:], ')')
+	if firstClose < 0 {
+		return ""
+	}
+	firstClose += firstOpen + 1
+	rest := s[firstClose+1:]
+	if len(rest) >= 3 && rest[0] == '(' && rest[len(rest)-1] == ')' && !strings.ContainsRune(rest[1:len(rest)-1], '(') {
+		return s[:firstOpen] + rest
+	}
+	return ""
 }
