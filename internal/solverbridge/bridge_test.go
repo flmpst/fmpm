@@ -75,3 +75,21 @@ func TestBridgeDeepGraphCycleOrderAndRepoPriority(t *testing.T) {
 		t.Fatalf("topological order broken: %+v", pos)
 	}
 }
+
+func TestStripELFSymVer(t *testing.T) {
+	cases := []struct {
+		in   string
+		want string
+	}{
+		{"libc.so.6(GLIBC_2.38)(x86_64)", "libc.so.6(x86_64)"},
+		{"libstdc++.so.6(GLIBCXX_3.4.30)(x86_64)", "libstdc++.so.6(x86_64)"},
+		{"libc.so.6(x86_64)", ""},
+		{"libgmp.so.10(x86_64)", ""},
+		{"glibc", ""},
+	}
+	for _, tc := range cases {
+		if got := stripELFSymVer(tc.in); got != tc.want {
+			t.Errorf("stripELFSymVer(%q) = %q, want %q", tc.in, got, tc.want)
+		}
+	}
+}
