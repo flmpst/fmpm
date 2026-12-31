@@ -1,0 +1,29 @@
+name = "shells"
+order = 85
+match_paths = ["/usr/share/shells.d/*", "/etc/shells.d/*"]
+events = ["install", "upgrade", "remove"]
+root_aware = true
+timeout_sec = 30
+exec = '''
+etc_dir="$FMPM_ROOT/etc"
+mkdir -p "$etc_dir"
+tmp="$(mktemp "$etc_dir/.shells.XXXXXX")" || exit 1
+{
+  printf '# /etc/shells: valid login shells (managed by fmpm shells trigger)\n'
+  printf '# Add local shells under /etc/shells.d/\n'
+  for dir in "$FMPM_ROOT/usr/share/shells.d" "$FMPM_ROOT/etc/shells.d"; do
+    [ -d "$dir" ] || continue
+    for f in "$dir"/*; do
+      [ -f "$f" ] || continue
+      while IFS= read -r line || [ -n "$line" ]; do
+        case "$line" in
+          ''|'#'*) continue ;;
+          /*) printf '%s\n' "$line" ;;
+        esac
+      done < "$f"
+    done
+  done | awk '!seen[$0]++'
+} > "$tmp"
+chmod 0644 "$tmp"
+mv -f "$tmp" "$etc_dir/shells"
+'''
